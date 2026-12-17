@@ -38,6 +38,14 @@ test('only downloads once, then restarts on request', async () => {
   assert.deepEqual(calls, ['check', 'download', 'restart']);
 });
 
+test('a manual check during startup gets feedback even when already up to date', async () => {
+  const { check, updater, messages } = setup();
+  updater.checkForUpdates = async () => ({ isUpdateAvailable: false });
+  await Promise.all([check(false, 'nn'), check(true, 'nn')]);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].detail, /nyaste/);
+});
+
 test('install on exit can be changed to restart now without a new download', async () => {
   const { check, updater, calls } = setup(0, 1, 0);
   await check(true, 'nb');

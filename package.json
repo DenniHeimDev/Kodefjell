@@ -46,5 +46,10 @@
       "owner": "DenniHeimDev",
       "repo": "Kodefjell"
     }
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "7.8.6"
+    }
   }
 }

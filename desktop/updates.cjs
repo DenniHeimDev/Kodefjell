@@ -9,8 +9,8 @@ function createUpdateCheck(updater, win, dialog, version) {
     if (!win.isDestroyed()) win.setProgressBar(percent / 100);
   });
 
-  let pending, downloaded;
-  async function check(manual, language) {
+  let pending, downloaded, requested;
+  async function check(language) {
     const tr = (nn, nb) => language === 'nb' ? nb : nn;
     const ask = async (message, detail, buttons = ['OK']) => {
       if (win.isDestroyed()) return false;
@@ -20,12 +20,11 @@ function createUpdateCheck(updater, win, dialog, version) {
       });
       return response === 0;
     };
-    let requested = manual;
     try {
       if (!downloaded) {
         const result = await updater.checkForUpdates();
         if (!result?.isUpdateAvailable) {
-          if (manual) await ask('Kodefjell ' + version, tr('Du har den nyaste versjonen.', 'Du har den nyeste versjonen.'));
+          if (requested) await ask('Kodefjell ' + version, tr('Du har den nyaste versjonen.', 'Du har den nyeste versjonen.'));
           return;
         }
         const next = result.updateInfo.version;
@@ -53,7 +52,13 @@ function createUpdateCheck(updater, win, dialog, version) {
     }
   }
   return (manual, language) => {
-    pending ??= check(manual, language).finally(() => { pending = null; });
+    // A manual click during startup should still get a reply from the same check.
+    if (!pending) {
+      requested = manual;
+      pending = check(language).finally(() => { pending = null; });
+    } else if (manual) {
+      requested = true;
+    }
     return pending;
   };
 }
