@@ -1,12 +1,18 @@
 # Kodefjell
 
-Øv på C-programmering på nynorsk eller bokmål. Kodefjell har 48 oppgåver fordelt på 12 kapittel, ein kodelab og ein prøveeksamen. Oppgåvene og C-kompilatoren følgjer med, så du kan øve utan nett.
+Øv på C-programmering på nynorsk eller bokmål. Kodefjell har 48 oppgåver fordelt på 12 kapittel, ein kodelab og tre prøveeksamenar på engelsk. Oppgåvene og C-kompilatoren følgjer med, så du kan øve utan nett.
 
 **[Last ned Kodefjell for Windows 10 og 11 (64-bit)](https://github.com/DenniHeimDev/Kodefjell/releases/latest/download/Kodefjell-Setup.exe)**
 
 Køyr `Kodefjell-Setup.exe` for å installere. Windows kan vise «Ukjend utgjevar» fordi programmet ikkje er digitalt signert. Last berre ned frå dette repoet.
 
 [Last ned HTML-fila](https://github.com/DenniHeimDev/Kodefjell/releases/latest/download/Kodefjell.html) om du vil bruke Kodefjell utan installasjon. Opne fila i Chrome eller Edge.
+
+## Prøveeksamen
+
+Vel **Practice exams** og deretter **Exam A**, **Exam B** eller **Exam C**. Alle tre er på engelsk uavhengig av målforma du har valt. Kvart sett har fem fleirvalsoppgåver og ni kodeoppgåver. Dei same fire delane gir 25 poeng kvar.
+
+Du kan øve utan tidsgrense eller velje automatisk innlevering etter 90 minutt. Du kan ha eitt forsøk i gang om gongen. Vel eit sett og trykk **Review answers** for å sjå siste innlevering i det settet.
 
 ## Oppdater Kodefjell
 

@@ -491,3 +491,11 @@ pre{background:#0a1120;color:#e1ebfb;border:1px solid #233049;padding:13px 15px;
   .profile>span{width:32px;height:32px}
   .profile .sprite{width:29px;height:29px}
 }
+
+.papers{margin:18px 0;gap:8px}
+.papers .btn{min-width:0;padding:10px 14px}
+.papers .btn[aria-pressed=true]{color:var(--mint);background:#133330;border-color:var(--mint)}
+@media(max-width:440px){
+ .papers .btn{flex:1;padding:9px 4px}
+ main[lang=en] .taskbar{flex-wrap:wrap;gap:10px}
+}

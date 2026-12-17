@@ -55,7 +55,16 @@ const launch = () => electron.launch({
     const saved = await reopened.evaluate(() => JSON.parse(localStorage.getItem('kodefjell-v1')));
     assert.equal(saved.name, 'Turkamerat');
     assert.match(saved.draft['c0-0'], /Hei, fjell!/);
-    console.log('OK: import, local C compiler, persistent progress and code after restart');
+    await reopened.click('nav a[href="#eksamen"]');
+    await reopened.click('[data-act=paper][data-i="2"]');
+    await reopened.click('[data-act=begin]');
+    await reopened.click('.quiz [data-i="3"]');
+    await reopened.click('[data-act=finish]');
+    await reopened.click('[data-act=submit]');
+    await reopened.waitForSelector('.report');
+    assert.equal(await reopened.innerText('h1'),'8 out of 100 points');
+    assert.match(await reopened.innerText('.report'), /Practice exam C/i);
+    console.log('OK: practice exam C, import, local C compiler, persistent progress and code after restart');
   } finally {
     await app.close();
   }

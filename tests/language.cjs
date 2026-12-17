@@ -58,13 +58,39 @@ async function verify(browser,url){
   const attempt=(await saved()).attempt;
   await lang('nb');
   assert.deepEqual((await saved()).attempt,attempt);
-  assert.match(await p.innerText('.quiz'),/Byggeprosessen/);
+  assert.match(await p.innerText('.quiz'),/The build process/);
   await p.click('[data-act=finish]');
   await p.click('[data-act=submit]');
   await p.waitForSelector('.report');
-  assert.match(await p.innerText('h1'),/^8 av 100/);
+  assert.match(await p.innerText('h1'),/^8 out of 100/);
   await lang('nn');
-  assert.match(await p.innerText('.report'),/Val, tabellar og funksjonar/);
+  assert.match(await p.innerText('.report'),/Decisions, arrays and functions/);
+  for(const [i,title,correct] of [[1,'Linker errors',1],[2,'Compiler diagnostics',3]]){
+    await p.click('nav a[href="#eksamen"]');
+    await p.click('[data-act=paper][data-i="'+i+'"]');
+    assert.equal(await p.locator('.subject').count(),14);
+    await p.click('[data-act=begin]');
+    await p.click('.quiz [data-i="'+correct+'"]');
+    await p.reload();
+    await p.waitForSelector('.quiz');
+    assert.match(await p.innerText('.quiz'),new RegExp(title));
+    assert.equal((await saved()).attempt.paper,i);
+    await p.click('.examsteps a[href="#eksamen/e2"]');
+    await p.waitForSelector('.cm-content');
+    assert.equal(await p.getAttribute('main','lang'),'en');
+    assert.match(await p.innerText('main'),/Run code/);
+    assert.doesNotMatch(await p.innerText('main'),/[æøå]/i);
+    await p.click('[data-act=finish]');
+    await p.click('[data-act=submit]');
+    await p.waitForSelector('.report');
+    assert.match(await p.innerText('h1'),/^8 out of 100/);
+  }
+  await p.click('nav a[href="#eksamen"]');
+  await p.click('[data-act=paper][data-i="0"]');
+  await p.click('a[href="#eksamen/resultat/0"]');
+  await p.reload();
+  await p.waitForSelector('.report');
+  assert.match(await p.innerText('.report'),/The build process/);
   assert.deepEqual(errors,[]);
   console.log('Verified',url);
   await p.close();
@@ -72,8 +98,8 @@ async function verify(browser,url){
 
 (async()=>{
   const {courses}=await import('../dist/bokmal.js');
-  for(const type of ['all','exam']){
-    const nb=courses.nb[type],nn=courses.nn[type];
+  {
+    const nb=courses.nb.all,nn=courses.nn.all;
     assert.equal(nb.length,nn.length);
     for(const [i,item] of nb.entries()){
       assert.notEqual(item.question,nn[i].question,item.id);
@@ -84,7 +110,7 @@ async function verify(browser,url){
   }
   const browser=await chromium.launch({executablePath:process.env.BROWSER});
   try{
-    await verify(browser,'http://127.0.0.1:5173/');
+    await verify(browser,process.env.TEST_URL||'http://127.0.0.1:5173/');
     await verify(browser,pathToFileURL(resolve(__dirname,'../../Kodefjell.html')).href);
   }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

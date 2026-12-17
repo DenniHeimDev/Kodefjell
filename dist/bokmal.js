@@ -1,6 +1,6 @@
 // Only prose is translated. Keep the C examples, required output and test data shared.
 import {chapters,groups,all} from './course.js';
-import {exam} from './exam.js';
+
 
 const chapterText = [
   ['Grunnleggende C','Fra kildekode til et program som skriver til skjermen.'],
@@ -163,23 +163,6 @@ const text = {
     'XOR (^) gir 1 der bitene er ulike. En maskebit på 1 snur den opprinnelige biten, og 0 bevarer den.',
     'Kombiner x og masken 1u << k med ^.'),
 
-  e0:quiz('Byggeprosessen','Hva er riktig rekkefølge når et C-program bygges?',
-    'Direktiver behandles først. Kompilering og assemblering gir objektkode. Lenkeren kobler objektfilene sammen med biblioteker.',
-    ['Lenking, kompilering, forhåndsbehandling','Kompilering, forhåndsbehandling, lenking','Forhåndsbehandling, kompilering, lenking','Forhåndsbehandling, lenking, kompilering']),
-  e1:quiz('Uttrykk i C','Hva viser utskriften?','++a øker variabelen før tilordning. 7.0 er double og utløser flyttallsdivisjon.'),
-  e2:code('Delelig med tre','Les et heltall n fra 0 til 500. Bruk en løkke og skriv summen av alle positive multipler av 3 som er mindre enn eller lik n.','','Start på 3 og gå tre steg om gangen.'),
-  e3:code('Tilgang til løypa','Les heltallene alder og fylgje. Skriv «ja» hvis alderen er minst 16, eller hvis alderen er minst 12 og fylgje er 1. Skriv ellers «nei».','','Bruk parenteser rundt vilkårene som må gjelde samtidig.'),
-  e4:code('Diagonalen','Les ni heltall radvis inn i en 3 × 3-tabell. Skriv summen på diagonalen fra øverst til venstre til nederst til høyre.','','Rad og kolonne har lik indeks på denne diagonalen.'),
-  e5:quiz('Returverdi','Hva er sant om funksjonen?','void foran funksjonsnavnet betyr at funksjonen ikke returnerer noen verdi.',
-    ['Den returnerer et flyttall','Den må ha to parametere','Den kan bare kalles én gang','Den tar imot et flyttall og returnerer ingen verdi']),
-  e6:code('Første treff','Returner indeksen til første forekomst av x i tabellen a med n elementer. Returner -1 hvis verdien mangler.','','Returner med en gang du finner et treff.'),
-  e7:code('Lagerstatus','Returner totalverdien av alle varene med gitt antall og pris per stykk.','','Multipliser feltene i strukturen.'),
-  e8:code('Tell sifre','Returner antall desimalsifre i en nullterminert ASCII-streng. Løs oppgaven uten bibliotekfunksjoner.','','Sammenlign hvert tegn med nedre og øvre grense.'),
-  e9:quiz('Tabell av strukturer','Hva skriver programmet ut?','r[1] er den andre strukturen. namn[1] er det andre tegnet i «Li». %c skriver ett tegn.'),
-  e10:code('Avgrens verdien','Hvis tallet som x peker på er under 0, sett det til 0. Hvis det er over 100, sett det til 100. Ellers skal det stå uendret.','','Skriv til *x når en grense er brutt.'),
-  e11:code('Målinger i fil','Skriv summen av alle heltallene i tur.txt. En tom fil gir 0. Skriv «feil» hvis filen mangler. Husk å lukke filen hvis du åpnet den.','','fscanf returnerer antall vellykkede tilordninger.'),
-  e12:quiz('Utvid makroen','Hva blir verdien av n?','Etter teksterstatning står det 3 + 4 * 2. Multiplikasjon har høyere prioritet. Skriv ((x) * 2) for å beskytte uttrykket.'),
-  e13:code('Hent et bitfelt','Returner bit 2, 3 og 4 i x som et tall fra 0 til 7. Bit 0 er minst signifikant. For eksempel skal 20 gi 5.','','Flytt feltet to bit mot høyre. Behold bare de tre laveste bitene.')
 };
 
 const translate = task => ({...task, ...text[task.id]});
@@ -188,9 +171,9 @@ const nbChapters = chapters.map(c => ({
 }));
 
 export const courses = {
-  nn: {chapters,groups,all,exam},
+  nn: {chapters,groups,all},
   nb: {
-    chapters:nbChapters, all:nbChapters.flatMap(c=>c.tasks), exam:exam.map(translate),
+    chapters:nbChapters, all:nbChapters.flatMap(c=>c.tasks),
     groups:['Grunnlag og løkker','Valg, tabeller og funksjoner','Sammensatte data og pekere','Filer, makroer og bit']
   }
 };

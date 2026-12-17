@@ -1,3 +1,4 @@
+import {exams,sections,forLegacyDraft} from './exam.js';
 import {main} from './course.js';
 import {courses} from './bokmal.js';
 import {icons} from './icons.js';
@@ -22,11 +23,23 @@ const key='kodefjell-v1';
 let state={language:'nn',done:{},draft:{},seen:{},dates:{},goal:3,rewards:[],sound:true,results:[],name:'Fjellvandrar',avatar:15};
 try {Object.assign(state,JSON.parse(localStorage.getItem(key)))}catch{}
 const tr = (nn,nb) => state.language==='nb' ? nb : nn;
-let chapters,all,groups,exam;
+let chapters,all,groups;
+if(state.latestAnswers&&state.results.length){
+  state.results.at(-1).answers=state.latestAnswers;
+  delete state.latestAnswers;
+}
+if(state.attempt && state.attempt.paper===undefined){
+  state.attempt.paper=0;
+  state.attempt.legacy=true;
+}
+let paper=state.attempt?.paper??state.results.at(-1)?.paper??0;
+let exam=exams[paper];
+const paperName=i=>'Practice exam '+'ABC'[i];
+const examText=(english,local)=>view==='eksamen'?english:local;
 function selectLanguage(language) {
   state.language = language==='nb' ? 'nb' : 'nn';
   document.documentElement.lang=state.language;
-  ({chapters,all,groups,exam}=courses[state.language]);
+  ({chapters,all,groups}=courses[state.language]);
   document.querySelector('meta[name="description"]').content=tr(
     'Øv på C-programmering for ING1503. Køyr kode, løys oppgåver og test deg på ein prøveeksamen.',
     'Øv på C-programmering for ING1503. Kjør kode, løs oppgaver og test deg på en prøveeksamen.');
@@ -58,7 +71,7 @@ const badges=()=>[
   ['Eksamenstrent',13,'Få minst 90 poeng på prøveeksamen.',state.results.some(t=>t.score>=90)],
   ['På toppen',11,tr('Fullfør heile læringsstien.','Fullfør hele læringsstien.'),total()===all.length]
 ];
-const nav=[['sti','map','Læringssti'],['lab','square-terminal','Kodelab'],['eksamen','clipboard-list','Prøveeksamen'],['bragder','trophy','Bragder']];
+const nav=[['sti','map','Læringssti'],['lab','square-terminal','Kodelab'],['eksamen','clipboard-list','Practice exams'],['bragder','trophy','Bragder']];
 let filter='all', view, routeId=0, active, editor, timer, toastTimeout, chosen, busy=false, revision=0, soundCtx;
 function toast(s){
   clearTimeout(toastTimeout);
@@ -129,7 +142,8 @@ function header(){
   </div>`;
 }
 function modal(title,content){
-  dialog.innerHTML=`<div class="row"><h2 id="modal-title">${title}</h2><button class="iconbtn" aria-label="Lukk" data-act="close">${icon('x')}</button></div>${content}`;
+  dialog.lang=view==='eksamen'?'en':state.language;
+  dialog.innerHTML=`<div class="row"><h2 id="modal-title">${title}</h2><button class="iconbtn" aria-label="${examText('Close','Lukk')}" data-act="close">${icon('x')}</button></div>${content}`;
   if(!dialog.open)dialog.showModal();
 }
 function meter(pct){return `<div class="meter" role="progressbar" aria-label="Framgang" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`}
@@ -160,7 +174,7 @@ function home(){
         <div class="course">ING1503 <span>•</span> C-PROGRAMMERING</div>
         <h1>${tr('Vegen til','Veien til')} <em>A</em></h1>
         <div class="overall"><div class="row"><span>${n} av ${all.length} ${tr('oppgåver fullførte','oppgaver fullført')}</span><b>${pct} %</b></div>${meter(pct)}</div>
-        <a href="${next?'#oppgave/'+next.id:'#eksamen'}" class="btn primary start">${icon('play',18,'fill')}${!next?'Ta prøveeksamen':n||state.seen[next.id]?tr('Hald fram','Fortsett'):'Start læringsstien'}</a>
+        <a href="${next?'#oppgave/'+next.id:'#eksamen'}" class="btn primary start">${icon('play',18,'fill')}${!next?'Practice exams':n||state.seen[next.id]?tr('Hald fram','Fortsett'):'Start læringsstien'}</a>
       </div>
     </section>
     <div class="dashboard">
@@ -281,13 +295,18 @@ function render({keepEditor=false}={}){
   routeId++;revision++;if(busy)stop();clearInterval(timer);
   if(!keepEditor){editor?.destroy();editor=null}
   busy=false;active=null;chosen=null;lastResult=null;
-  const [to,id]=location.hash.slice(1).split('/');
+  const [to,id,reportPaper]=location.hash.slice(1).split('/');
   view=to||'sti';
+  page.lang=view==='eksamen'?'en':state.language;
+  document.title=view==='eksamen'?'Kodefjell · Practice exams':'Kodefjell · Læringsstien i C';
   header();page.replaceChildren();
   if(view==='oppgave' && all.some(t=>t.id===id))task(all.find(t=>t.id===id));
   else if(view==='lab')task(null);
   else if(view==='bragder')bragder();
-  else if(view==='eksamen')examPage(id);
+  else if(view==='eksamen'){
+    if(id==='resultat'&&!state.attempt&&/^[012]$/.test(reportPaper))paper=Number(reportPaper);
+    examPage(id);
+  }
   else{view='sti';header();home()}
   scrollTo(0,0);
   page.focus({preventScroll:true});
@@ -348,21 +367,20 @@ if(state.nextGoal&&state.nextGoal.date!==dateKey()){state.goal=state.nextGoal.n;
 
 const labStart=()=>main(tr('printf("Hei frå Kodefjell!\\n");','printf("Hei fra Kodefjell!\\n");'));
 const example=(test,files)=>files
-  ? test.file===undefined?tr('tur.txt manglar','tur.txt mangler'):test.file===''?'Tom tur.txt':'tur.txt · '+test.file
-  : test.input||'Ingen inndata';
-const outText=text=>text===''?tr('(inga utskrift)','(ingen utskrift)'):text;
+  ? test.file===undefined?examText('tur.txt is missing',tr('tur.txt manglar','tur.txt mangler')):test.file===''?examText('Empty tur.txt','Tom tur.txt'):'tur.txt · '+test.file
+  : test.input||examText('No input','Ingen inndata');
+const outText=text=>text===''?examText('(no output)',tr('(inga utskrift)','(ingen utskrift)')):text;
 
 const box=(title,s)=>`<div class="example"><small>${title}</small><pre>${esc(s)}</pre></div>`;
 const collapsible=(label,text,ic,open=false)=>`<details ${open?'open':''}><summary>${icon(ic,18)}${label}${icon('chevron-down',17)}</summary>${text}</details>`;
-const labelFor=t=>t?.exam?`${tr('Oppgåve','Oppgave')} ${t.index+1} av ${exam.length} · ${t.points.toLocaleString(state.language+'-NO')} poeng`:t?`${tr('Oppgåve','Oppgave')} ${t.index+1} av 4 · ${t.xp} XP`:'Fri koding';
+const labelFor=t=>t?.exam?`Question ${t.index+1} of ${exam.length} · ${t.points} points`:t?`${tr('Oppgåve','Oppgave')} ${t.index+1} av 4 · ${t.xp} XP`:'Fri koding';
 function stepBar(t,c) {
  if(!t)return `<div class="row taskbar"><h1>Kodelab</h1><span class="note">C17 · WebAssembly</span></div>`;
  if(t.exam){
-   const a=state.attempt;
-   return `<div class="row taskbar"><a href="#eksamen" class="crumb">${icon('list')}Prøveeksamen</a>
+   return `<div class="row taskbar"><a href="#eksamen" class="crumb">${icon('list')}${paperName(paper)}</a>
     <b id="time">${remaining()}</b>
-    <button class="btn" data-act="finish">Lever prøve</button></div>
-    <div class="examsteps">${exam.map((e,i)=>`<a href="#eksamen/${e.id}" class="${e===t?'here':''} ${answered(e)?'answered':''}" aria-label="${tr('Oppgåve','Oppgave')} ${i+1}">${i+1}</a>`).join('')}</div>`;
+    <button class="btn" data-act="finish">Submit exam</button></div>
+    <div class="examsteps">${exam.map((e,i)=>`<a href="#eksamen/${e.id}" class="${e===t?'here':''} ${answered(e)?'answered':''}" aria-label="Question ${i+1}">${i+1}</a>`).join('')}</div>`;
  }
  return `<div class="row taskbar"><button class="crumb" data-act="chapter" data-i="${c.i}">${icon('list')}${c.title}${icon('chevron-down',16)}</button>
     <div class="steps">${c.tasks.map((s,i)=>`<a href="#oppgave/${s.id}" aria-label="${tr('Oppgåve','Oppgave')} ${i+1}" class="${s===t?'here':''} ${solved(s)?'answered':''}">${solved(s)?icon('check',16):i+1}</a>`).join('')}</div></div>`;
@@ -389,10 +407,10 @@ function task(t){
   const source=t?.exam?state.attempt.answers[id]??t.starter:state.draft[id]??t?.starter??labStart();
   const info=t?`<div class="eyebrow">${labelFor(t)}</div><h1>${esc(t.title)}</h1><p class="question">${esc(t.question)}</p>
     ${!t.exam?collapsible('Kort forklart','<p>'+esc(t.lesson)+'</p>','book-open',true):''}
-    ${t.tail?collapsible(tr('Slik testar vi funksjonen','Slik tester vi funksjonen'),'<pre>'+esc(t.tail.trim())+'</pre>','code-xml'):''}
-    <div class="examplebox"><h3>${tr('Døme','Eksempel')}</h3>
-     ${t.files||demo.input!==''?box(t.files?'Fil':'Inndata',t.files?example(demo,true):demo.input):''}
-     ${box(demo.copy!==undefined?tr('Forventa kopi.txt','Forventet kopi.txt'):tr('Forventa utskrift','Forventet utskrift'),demo.copy??demo.out)}
+    ${t.tail?collapsible(examText('How we test your function',tr('Slik testar vi funksjonen','Slik tester vi funksjonen')),'<pre>'+esc(t.tail.trim())+'</pre>','code-xml'):''}
+    <div class="examplebox"><h3>${examText('Example',tr('Døme','Eksempel'))}</h3>
+     ${t.files||demo.input!==''?box(t.files?examText('File','Fil'):examText('Input','Inndata'),t.files?example(demo,true):demo.input):''}
+     ${box(demo.copy!==undefined?tr('Forventa kopi.txt','Forventet kopi.txt'):examText('Expected output',tr('Forventa utskrift','Forventet utskrift')),demo.copy??demo.out)}
     </div>
     ${!t.exam?collapsible('Hint','<p>'+esc(t.hint)+'</p>','lightbulb')+collapsible(tr('Løysingsforslag','Løsningsforslag'),`<p>${tr('Prøv sjølv før du samanliknar med forslaget.','Prøv selv før du sammenligner med forslaget.')}</p><button class="btn" data-act="solution">${tr('Vis løysinga','Vis løsningen')}</button>`,'eye'):''}`:
    `<div class="eyebrow">C-programmering</div><h2>${tr('Prøv din eigen kode','Prøv din egen kode')}</h2>
@@ -406,13 +424,13 @@ function task(t){
     <section class="panel spec">${info}</section>
     <div class="coding">
       <section class="panel codepanel">
-        <div class="row editorbar"><b>${icon('file-code-2',18,'mint')} main.c</b><button class="crumb reset" data-act="reset">${icon('rotate-ccw',16)}Nullstill</button></div>
+        <div class="row editorbar"><b>${icon('file-code-2',18,'mint')} main.c</b><button class="crumb reset" data-act="reset">${icon('rotate-ccw',16)}${examText('Reset','Nullstill')}</button></div>
         <div id="editor"></div>
-        ${t?.files||!t?`<div class="filecontrol"><label class="check"><input type="checkbox" id="withfile" ${t?.files?'checked':''}>Legg ved tur.txt</label><textarea id="file" aria-label="${tr('Innhald i tur.txt','Innhold i tur.txt')}" rows="2" ${t?.files?'':'hidden'}>${esc(demo?.file||'Dalen\nToppen')}</textarea></div>`:''}
-        ${!t?.files?`<label class="stdin"><span>Inndata</span><textarea rows="1" id="input" placeholder="${tr('Skriv her om programmet les data','Skriv her hvis programmet leser data')}">${esc(demo?.input??state.labInput??'')}</textarea></label>`:''}
-        <div class="tools editoractions"><button class="btn ${t?'':'primary'}" data-act="run" id="run" disabled>${icon('play',16)}${tr('Køyr kode','Kjør kode')}</button>
-        ${t?`<button class="btn primary" data-act="test" id="test" disabled>${icon('circle-check',18)}Test svar</button>`:''}
-        <button id="halt" class="btn" data-act="stop" hidden>${icon('circle-stop',17)}Stopp</button></div>
+        ${t?.files||!t?`<div class="filecontrol"><label class="check"><input type="checkbox" id="withfile" ${t?.files?'checked':''}>${examText('Attach tur.txt','Legg ved tur.txt')}</label><textarea id="file" aria-label="${examText('Contents of tur.txt',tr('Innhald i tur.txt','Innhold i tur.txt'))}" rows="2" ${t?.files?'':'hidden'}>${esc(demo?.file||'Dalen\nToppen')}</textarea></div>`:''}
+        ${!t?.files?`<label class="stdin"><span>${examText('Input','Inndata')}</span><textarea rows="1" id="input" placeholder="${examText('Enter input for your program',tr('Skriv her om programmet les data','Skriv her hvis programmet leser data'))}">${esc(demo?.input??state.labInput??'')}</textarea></label>`:''}
+        <div class="tools editoractions"><button class="btn ${t?'':'primary'}" data-act="run" id="run" disabled>${icon('play',16)}${examText('Run code',tr('Køyr kode','Kjør kode'))}</button>
+        ${t?`<button class="btn primary" data-act="test" id="test" disabled>${icon('circle-check',18)}${examText('Test answer','Test svar')}</button>`:''}
+        <button id="halt" class="btn" data-act="stop" hidden>${icon('circle-stop',17)}${examText('Stop','Stopp')}</button></div>
       </section>
       <section class="panel output" id="feedback" role="status">${initialOutput(t)}</section>
       ${t?.exam?examMove(t):''}
@@ -434,10 +452,11 @@ function task(t){
       $('#feedback').innerHTML=initialOutput(t);
     },()=>runCode(false));
     buttons(false);
-  }).catch(()=>{$('#feedback').textContent=tr('Kunne ikkje opne redigeraren. Last inn sida på nytt.','Kunne ikke åpne editoren. Last inn siden på nytt.')});
+  }).catch(()=>{$('#feedback').textContent=examText('Could not open the editor. Reload the page.',tr('Kunne ikkje opne redigeraren. Last inn sida på nytt.','Kunne ikke åpne editoren. Last inn siden på nytt.'))});
 }
 function initialOutput(t){
- return `<h3>${icon('terminal',18)} Konsoll</h3><p class="note">${t?tr('Køyr koden med eigne inndata, eller vel «Test svar» for å sjekke løysinga.','Kjør koden med egne inndata, eller velg «Test svar» for å sjekke løsningen.'):tr('Utskrifta frå programmet kjem her.','Utskriften fra programmet kommer her.')}</p>`;
+ if(t?.exam)return `<h3>${icon('terminal',18)} Console</h3><p class="note">Run your code with custom input or choose “Test answer” to check it against all tests.</p>`;
+ return `<h3>${icon('terminal',18)}${examText(' Console',' Konsoll')}</h3><p class="note">${t?tr('Køyr koden med eigne inndata, eller vel «Test svar» for å sjekke løysinga.','Kjør koden med egne inndata, eller velg «Test svar» for å sjekke løsningen.'):tr('Utskrifta frå programmet kjem her.','Utskriften fra programmet kommer her.')}</p>`;
 }
 function buttons(run){
   busy=run;
@@ -449,7 +468,7 @@ function buttons(run){
 function nextLink(t){
   const c=chapters[t.ch];
   const next=c.tasks[t.index+1]||c.tasks.find(s=>!solved(s))||all.find(s=>s.ch>c.i&&!solved(s))||all.find(s=>!solved(s));
-  return `<a class="btn primary" href="${next?'#oppgave/'+next.id:'#eksamen'}">${!next?'Prøv eksamen':next.ch===t.ch?tr('Neste oppgåve','Neste oppgave'):'Neste kapittel'}</a>`;
+  return `<a class="btn primary" href="${next?'#oppgave/'+next.id:'#eksamen'}">${!next?'Practice exams':next.ch===t.ch?tr('Neste oppgåve','Neste oppgave'):'Neste kapittel'}</a>`;
 }
 function pick(n){
   chosen=n;lastResult=null;
@@ -481,10 +500,10 @@ function showQuizResult({right,gain}){
 function testRows(t,res){
  return res.results.map((r,i)=>{
    const test=t.tests[i],files=test.copy!==undefined;
-   const body=box(t.files?'Fil':'Inndata',example(test,t.files))+box(tr('Forventa utskrift','Forventet utskrift'),outText(test.out))+box(tr('Di utskrift','Din utskrift'),outText(r.out))+
+   const body=box(t.files?examText('File','Fil'):examText('Input','Inndata'),example(test,t.files))+box(examText('Expected output',tr('Forventa utskrift','Forventet utskrift')),outText(test.out))+box(examText('Your output',tr('Di utskrift','Din utskrift')),outText(r.out))+
     (files?box(tr('Forventa kopi.txt','Forventet kopi.txt'),test.copy)+box(tr('Di kopi.txt','Din kopi.txt'),r.copy??tr('(manglar)','(mangler)')):'')+
-    (r.status!==0?box(tr('Køyrefeil','Kjørefeil'),r.error?errorMessage(r.error):tr('Programmet avslutta med kode ','Programmet avsluttet med kode ')+r.status):'');
-   return collapsible('Test '+(i+1)+' · '+(r.pass?tr('Godkjend','Godkjent'):tr('Feila','Feilet')),body,r.pass?'circle-check':'circle-x',!r.pass&&res.results.findIndex(x=>!x.pass)===i)
+    (r.status!==0?box(examText('Runtime error',tr('Køyrefeil','Kjørefeil')),r.error?errorMessage(r.error):examText('Program exited with code ',tr('Programmet avslutta med kode ','Programmet avsluttet med kode '))+r.status):'');
+   return collapsible('Test '+(i+1)+' · '+(r.pass?examText('Passed',tr('Godkjend','Godkjent')):examText('Failed',tr('Feila','Feilet'))),body,r.pass?'circle-check':'circle-x',!r.pass&&res.results.findIndex(x=>!x.pass)===i)
  }).join('');
 }
 // Translate only messages from the Kodefjell runner, never the student's
@@ -497,7 +516,20 @@ const errors = new Map([
   ['For mykje utskrift. Har du ei løkke som aldri stoppar?', 'For mye utskrift. Har du en løkke som aldri stopper?'],
   ['Kompileringa stoppa. Sjekk main og #include.', 'Kompileringen stoppet. Sjekk main og #include.']
 ]);
+const examErrors=new Map([
+  ['Køyringa vart stoppa.', 'Execution stopped.'],
+  ['Kompilatoren starta ikkje. Last inn sida på nytt og prøv igjen.', 'Compiler failed to start. Reload the page and try again.'],
+  ['Kompilatoren tok for lang tid å laste. Prøv igjen.', 'Compiler loading timed out. Try again.'],
+  ['Kompileringa tok for lang tid.', 'Compilation timed out.'],
+  ['Tidsgrensa er nådd. Sjekk om løkka di stoppar.', 'Time limit exceeded. Check that your loop terminates.'],
+  ['For mykje utskrift. Har du ei løkke som aldri stoppar?', 'Too much output. Check for an infinite loop.'],
+  ['Kompileringa stoppa. Sjekk main og #include.', 'Compilation failed. Check main and #include.']
+]);
 function errorMessage(error){
+  if(active?.exam)return examErrors.get(error)??error
+    .replace(/^Klarte ikkje å køyre koden\./,'Could not run the code.')
+    .replace(/^Bruk (\S+) i løysinga di, slik oppgåva ber om\.$/,'Use $1 in your solution.')
+    .replace(/^Prøv å løyse denne oppgåva utan (\S+)\.$/,'Solve this task without $1.');
   if(state.language==='nn')return error;
   if(errors.has(error))return errors.get(error);
   return error.replace(/^Klarte ikkje å køyre koden\./,'Kunne ikke kjøre koden.')
@@ -506,21 +538,23 @@ function errorMessage(error){
 }
 function showError(error){
  let tip=error.includes('expected \';\'')?tr('Sjekk om det manglar eit semikolon på linja over feilen.','Sjekk om det mangler et semikolon på linjen over feilen.'):error.includes('undeclared identifier')?tr('Er variabelen deklarert, og har du skrive namnet likt begge stader?','Er variabelen deklarert, og har du skrevet navnet likt begge steder?'):error.includes('return a value')?tr('Funksjonen må returnere ein verdi av rett type.','Funksjonen må returnere en verdi av riktig type.'):'';
- return `<h3 class="fail">${icon('triangle-alert')}${tr('Koden vart ikkje godkjend','Koden ble ikke godkjent')}</h3>${tip?'<p>'+tip+'</p>':''}<pre>${esc(errorMessage(error))}</pre>`;
+ return `<h3 class="fail">${icon('triangle-alert')}${examText('Code not accepted',tr('Koden vart ikkje godkjend','Koden ble ikke godkjent'))}</h3>${tip&&!active?.exam?'<p>'+tip+'</p>':''}<pre>${esc(errorMessage(error))}</pre>`;
 }
+const gradingTask=(t,source)=>t?.exam&&state.attempt?.legacy?forLegacyDraft(t,source):t;
 async function runCode(testing){
   if(busy||!editor||grading)return;
   const t=active,code=editor.state.doc.toString(),here=routeId,rev=revision,panel=$('#feedback');
   const data={input:$('#input')?.value||'',file:$('#withfile')?.checked?$('#file').value:undefined};
   buttons(true);
-  const progress=phase=>{if(here===routeId)panel.innerHTML=`<div class="wait"><i></i>${phase==='compile'?'Kompilerer …':phase==='run'?tr('Køyrer …','Kjører …'):window.kodefjell?tr('Gjer klar C-kompilatoren …','Klargjør C-kompilatoren …'):tr('Gjer klar C-kompilatoren … Første nedlasting er om lag 25 MB.','Klargjør C-kompilatoren … Første nedlasting er på omtrent 25 MB.')}</div>`};
+  const progress=phase=>{if(here===routeId)panel.innerHTML=`<div class="wait"><i></i>${t?.exam?({compile:'Compiling …',run:'Running …',load:'Loading the C compiler …'})[phase]:phase==='compile'?'Kompilerer …':phase==='run'?tr('Køyrer …','Kjører …'):window.kodefjell?tr('Gjer klar C-kompilatoren …','Klargjør C-kompilatoren …'):tr('Gjer klar C-kompilatoren … Første nedlasting er om lag 25 MB.','Klargjør C-kompilatoren … Første nedlasting er på omtrent 25 MB.')}</div>`};
   progress('load');
   let r;
-  try {r=testing?await check(t,code,progress):await execute(code+(t?.tail||''),[data],progress)}
+  const target=gradingTask(t,code);
+  try {r=testing?await check(target,code,progress):await execute(code+(target?.tail||''),[data],progress)}
   catch(e){r={error:e.message}}
   if(here!==routeId)return;
   buttons(false);
-  if(rev!==revision){panel.innerHTML=tr('<p>Koden er endra. Køyr på nytt.</p>','<p>Koden er endret. Kjør på nytt.</p>');return}
+  if(rev!==revision){panel.innerHTML=t?.exam?'<p>Code changed. Run it again.</p>':tr('<p>Koden er endra. Køyr på nytt.</p>','<p>Koden er endret. Kjør på nytt.</p>');return}
   let gain='';
   if(testing && !r.error){
     if(t.exam){
@@ -534,17 +568,17 @@ async function runCode(testing){
 }
 function showCodeResult({r,testing,gain}){
   const panel=$('#feedback'),t=active;
-  const warn=r.warnings?collapsible(tr('Åtvaringar','Advarsler'),'<pre>'+esc(r.warnings)+'</pre>','triangle-alert'):'';
+  const warn=r.warnings?collapsible(examText('Warnings',tr('Åtvaringar','Advarsler')),'<pre>'+esc(r.warnings)+'</pre>','triangle-alert'):'';
   if(r.error) panel.innerHTML=showError(r.error);
   else if(!testing){
     const result=r.results[0];
-    panel.innerHTML=`<h3>${icon('terminal',18)} Konsoll</h3>${box('Utskrift',outText(result.out))}
+    panel.innerHTML=`<h3>${icon('terminal',18)}${examText(' Console',' Konsoll')}</h3>${box(examText('Output','Utskrift'),outText(result.out))}
     ${result.copy!==undefined?box('kopi.txt',result.copy):''}
-    ${result.status?showError(result.error||'Returkode '+result.status):''}
-    ${warn}${t&&!result.status?tr('<p class="note">Vel «Test svar» for å sjekke oppgåva.</p>','<p class="note">Velg «Test svar» for å sjekke oppgaven.</p>'):''}`;
+    ${result.status?showError(result.error||examText('Exit code ','Returkode ')+result.status):''}
+    ${warn}${t&&!result.status?t.exam?'<p class="note">Choose “Test answer” to check your solution.</p>':tr('<p class="note">Vel «Test svar» for å sjekke oppgåva.</p>','<p class="note">Velg «Test svar» for å sjekke oppgaven.</p>'):''}`;
   }else{
     const cnt=tally(r.results,x=>x.pass);
-    panel.innerHTML=`<div class="${r.pass?'success':'fail'}">${icon(r.pass?'circle-check':'circle-x')}${cnt} av ${t.tests.length} ${tr('testar godkjende','tester godkjent')} ${gainText(gain)?'· '+gainText(gain):''}</div>
+    panel.innerHTML=`<div class="${r.pass?'success':'fail'}">${icon(r.pass?'circle-check':'circle-x')}${cnt} ${examText('of','av')} ${t.tests.length} ${examText('tests passed',tr('testar godkjende','tester godkjent'))} ${gainText(gain)?'· '+gainText(gain):''}</div>
       ${r.pass&&!t.exam?nextLink(t):''}
       ${warn}${testRows(t,r)}`;
   }
@@ -568,6 +602,10 @@ function actions(action,n,el) {
    case 'stop':stop();break;
    case 'reset':case 'example':
      if(!editor)return;
+     if(active?.exam){
+       modal('Reset code?', '<p>Replace your code with the starter code? You can undo this with Ctrl + Z.</p><div class="tools"><button class="btn" data-act="close">Cancel</button><button class="btn primary" data-act="replace" data-i="-1">Reset</button></div>');
+       break;
+     }
      modal(action==='example'?tr('Opne døme?','Åpne eksempel?'):'Nullstille koden?',`<p>${tr('Koden som står i redigeraren, blir bytt ut. Du kan angre med Ctrl + Z.','Koden i editoren blir byttet ut. Du kan angre med Ctrl + Z.')}</p><div class="tools"><button class="btn" data-act="close">Avbryt</button><button class="btn primary" data-act="replace" data-i="${action==='example'?n:-1}">${action==='example'?tr('Opne døme','Åpne eksempel'):'Nullstill'}</button></div>`);break;
    case 'replace':
      dialog.close();replaceCode(n<0?(active?.starter??labStart()):examples()[n][0]);
@@ -589,20 +627,22 @@ document.addEventListener('input',e=>{
 let grading=false;
 function answered(t){
   const s=state.attempt?.answers[t.id];
-  return t.tests?s!==undefined&&s!==t.starter&&s.trim().length>0:s!==undefined;
+  return t.tests?typeof s==='string'&&s!==t.starter&&s.trim().length>0:s!==undefined;
 }
 function remaining(){
   const d=state.attempt?.deadline;
-  if(!d)return tr('Utan tidsgrense','Uten tidsgrense');
+  if(!d)return 'Untimed';
   const left=Math.max(0,Math.ceil((d-Date.now())/1000));
   return pad(Math.floor(left/60))+':'+pad(left%60);
 }
 function examMove(t){
- return `<div class="tools examnav">${t.index?`<a class="btn" href="#eksamen/e${t.index-1}">${tr('Førre','Forrige')}</a>`:''}
-   ${t.index+1<exam.length?`<a class="btn ${t.tests?'':'primary'}" href="#eksamen/e${t.index+1}">${tr('Neste oppgåve','Neste oppgave')}</a>`:'<button class="btn primary" data-act="finish">Lever prøve</button>'}</div>`;
+ return `<div class="tools examnav">${t.index?`<a class="btn" href="#eksamen/e${t.index-1}">Previous</a>`:''}
+   ${t.index+1<exam.length?`<a class="btn ${t.tests?'':'primary'}" href="#eksamen/e${t.index+1}">Next question</a>`:'<button class="btn primary" data-act="finish">Submit exam</button>'}</div>`;
 }
 function examPage(id){
-  const a=state.attempt,latest=state.results.at(-1);
+  const a=state.attempt;
+  const latest=state.results.findLast(r=>(r.paper??0)===paper);
+  exam=exams[paper];
   if(grading){marking();return}
   if(id==='resultat'&&latest&&!a)return report(latest);
   if(a?.deadline&&Date.now()>=a.deadline){submit();return}
@@ -614,32 +654,34 @@ function examPage(id){
     const t=exam.find(t=>t.id===id);
     if(t)return task(t);
   }
-  const title=a?'Prøve i gang':'Prøveeksamen';
   page.innerHTML=`<div class="wrap sub">
-   <div class="intro"><span class="eyebrow">ING1503 · C-programmering</span><h1>${title}</h1>
-   <p>${tr('14 oppgåver · 100 poeng · 4 delar','14 oppgaver · 100 poeng · 4 deler')}</p></div>
+   <div class="intro"><span class="eyebrow">ING1503 · C programming</span><h1>${a?paperName(paper):'Practice exams'}</h1>
+   <p>14 questions · 100 points · 4 sections</p>
+   ${a?'':`<div class="tools papers" role="group" aria-label="Choose a practice exam">
+     ${exams.map((_,i)=>`<button class="btn" data-act="paper" data-i="${i}" aria-pressed="${paper===i}">Exam ${'ABC'[i]}</button>`).join('')}
+   </div>`}</div>
    <div class="workspace examstart">
     <section class="panel">
-    <h2>${a?tr('Vel oppgåve','Velg oppgave'):tr('Dette blir du testa i','Dette blir du testet i')}</h2>
-    ${groups.map((g,i)=>`<div class="group"><div class="row"><b>${i+1}. ${g}</b><span class="mint">25 p</span></div>
-      ${exam.filter(t=>chapters[t.ch].group===i).map(t=>`<${a?'a href="#eksamen/'+t.id+'"':'div'} class="row subject"><span>${icon(a&&answered(t)?'circle-check':t.tests?'square-terminal':'circle-help',17)}${t.title}</span><span>${t.points.toLocaleString(state.language+'-NO')} p</span></${a?'a':'div'}>`).join('')}</div>`).join('')}
+    <h2>${a?'Choose a question':paperName(paper)}</h2>
+    ${sections.map((g,i)=>`<div class="group"><div class="row"><b>${i+1}. ${g}</b><span class="mint">25 pts</span></div>
+      ${exam.filter(t=>chapters[t.ch].group===i).map(t=>`<${a?'a href="#eksamen/'+t.id+'"':'div'} class="row subject"><span>${icon(a&&answered(t)?'circle-check':t.tests?'square-terminal':'circle-help',17)}${t.title}</span><span>${t.points} pts</span></${a?'a':'div'}>`).join('')}</div>`).join('')}
     </section>
     <aside><section class="panel">
-      ${art(11,'summit')}<h2>${a?tr('Hald fram med prøva','Fortsett med prøven'):'Klar for toppen?'}</h2>
-      ${a?`<p>${tally(exam,answered)} ${tr('av 14 svar lagra','av 14 svar lagret')} · <b id="time">${remaining()}</b></p>
-        <p>${tr('Du kan endre svara fram til du leverer.','Du kan endre svarene frem til du leverer.')} ${a.deadline?tr('Klokka går også når du forlèt prøva.','Klokken går også når du forlater prøven.'):''}</p>
-        <div class="tools"><a class="btn primary" href="#eksamen/${(exam.find(t=>!answered(t))||exam[0]).id}">${tr('Hald fram','Fortsett')}</a><button class="btn" data-act="finish">Lever prøve</button></div>`:
-        `<p>${tr('Prøv utan hint. Du får poeng for rette svar og for kode som består alle testane i ei oppgåve. Utkast blir lagra automatisk.','Prøv uten hint. Du får poeng for riktige svar og for kode som består alle testene i en oppgave. Utkast lagres automatisk.')}</p>
-        <label class="check"><input type="radio" name="duration" value="0" checked>${tr('Utan tidsgrense','Uten tidsgrense')}</label>
-        <label class="check"><input type="radio" name="duration" value="90">${tr('90 minutt · automatisk levering','90 minutter · automatisk levering')}</label>
-        <button class="btn primary" data-act="begin">${icon('play',17,'fill')}Start prøveeksamen</button>
-        <p class="note">${latest?tr('Du får dei same oppgåvene ved nytt forsøk.','Du får de samme oppgavene ved nytt forsøk.'):tr('Du får 100 XP første gong du fullfører alle oppgåvene.','Du får 100 XP første gang du fullfører alle oppgavene.')} ${tr('Dette er ei øvingsprøve med eigne oppgåver og eiga tidsgrense.','Dette er en øvingsprøve med egne oppgaver og egen tidsgrense.')}</p>`}
+      ${art(11,'summit')}<h2>${a?'Exam in progress':'Choose a time limit'}</h2>
+      ${a?`<p>${tally(exam,answered)} of 14 answers saved · <b id="time">${remaining()}</b></p>
+        <p>You can change your answers until you submit. ${a.deadline?'The timer keeps running if you leave the exam.':''}</p>
+        <div class="tools"><a class="btn primary" href="#eksamen/${(exam.find(t=>!answered(t))||exam[0]).id}">Resume exam</a><button class="btn" data-act="finish">Submit exam</button></div>`:
+        `<p>Each exam covers the same topics with different questions. Your answers are saved automatically. Code must pass every test for the question to earn points.</p>
+        <label class="check"><input type="radio" name="duration" value="0" checked>Untimed</label>
+        <label class="check"><input type="radio" name="duration" value="90">90 minutes · auto-submit</label>
+        <button class="btn primary" data-act="begin">${icon('play',17,'fill')}Start exam ${'ABC'[paper]}</button>
+        ${state.examXP?'':'<p class="note">Earn 100 XP the first time you answer all 14 questions.</p>'}`}
     </section>
-    ${latest&&!a?`<section class="panel"><h2>Siste forsøk</h2><p>${latest.score.toLocaleString(state.language+'-NO')} / 100 poeng · ${latest.date}</p><a class="btn" href="#eksamen/resultat">${tr('Sjå gjennom svara','Se gjennom svarene')}</a></section>`:''}
+    ${latest&&!a?`<section class="panel"><h2>Last attempt · Exam ${'ABC'[paper]}</h2><p>${latest.score} / 100 points · ${latest.date}</p><a class="btn" href="#eksamen/resultat/${paper}">Review answers</a></section>`:''}
     </aside>
    </div></div>`;
 }
-function marking(text=tr('Sjekkar svara dine …','Sjekker svarene dine …')){
+function marking(text='Grading your answers …'){
  page.innerHTML=`<div class="wrap sub"><section class="panel wait"><i></i>${text}</section></div>`;
 }
 async function submit(){
@@ -655,11 +697,11 @@ async function submit(){
    if(answered(t)){
      if(t.tests){
        if(a.grades[t.id]===undefined){
-         if(view==='eksamen')marking(tr('Testar koden i oppgåve ','Tester koden i oppgave ')+(t.index+1)+' av 14 …');
-         const result=await check(t,a.answers[t.id]);
+         if(view==='eksamen')marking('Testing code for question '+(t.index+1)+' of 14 …');
+         const result=await check(gradingTask(t,a.answers[t.id]),a.answers[t.id]);
          if(result.error&&/starta ikkje|Klarte ikkje å køyre|tok for lang tid å laste/.test(result.error)){
            grading=false;$('#language').disabled=false;
-           page.innerHTML=`<section class="wrap sub"><h2>${tr('Klarte ikkje å rette prøva','Kunne ikke rette prøven')}</h2><p>${tr('Svara dine er lagra. Prøv igjen når kompilatoren er tilgjengeleg.','Svarene dine er lagret. Prøv igjen når kompilatoren er tilgjengelig.')}</p><button class="btn" data-act="retry">Prøv igjen</button></section>`;
+           page.innerHTML='<section class="wrap sub"><h2>Unable to grade the exam</h2><p>Your answers are saved. Try again when the compiler is available.</p><button class="btn" data-act="retry">Try again</button></section>';
            return;
          }
          a.grades[t.id]=!!result.pass;
@@ -670,40 +712,50 @@ async function submit(){
    if(right)score+=t.points;
    details.push(right);
  }
- if(tally(exam,answered)===exam.length&&!state.examXP){state.examXP=true;toast('Prøveeksamen fullført! +100 XP');chime()}
- state.latestAnswers=a.answers;
- state.results.push({score,details,date:dateKey()});delete state.attempt;save();grading=false;
- go('#eksamen/resultat');
+ if(tally(exam,answered)===exam.length&&!state.examXP){state.examXP=true;toast('Practice exam completed! +100 XP');chime()}
+ // Keep the most recent answers for each paper, without duplicating every draft.
+ const previous=state.results.findLast(r=>(r.paper??0)===paper);
+ if(previous)delete previous.answers;
+ state.results.push({paper,answers:a.answers,score,details,date:dateKey()});delete state.attempt;save();grading=false;
+ go('#eksamen/resultat/'+paper);
 }
 function report(result){
  const score=result.score;
  page.innerHTML=`<div class="wrap sub report"><div class="intro">
-   <span class="eyebrow">Prøveeksamen · ${result.date}</span>
-   <h1>${score.toLocaleString(state.language+'-NO')} av 100 poeng</h1>
-   <p>${score>=90?'Du har nådd øvingsmålet på 90 poeng!':tr('Opne ei oppgåve for å samanlikne svaret ditt med løysingsforslaget.','Åpne en oppgave for å sammenligne svaret ditt med løsningsforslaget.')} ${tr('Poengsummen er til eiga øving og gir ingen offisiell karakter.','Poengsummen er til egen øving og gir ingen offisiell karakter.')}</p>
-   <div class="tools"><a href="#sti" class="btn primary">Til læringsstien</a><a href="#eksamen" class="btn">Ny prøve</a></div></div>
-   <div class="review">${groups.map((g,i)=>{
+   <span class="eyebrow">${paperName(paper)} · ${result.date}</span>
+   <h1>${score} out of 100 points</h1>
+   <p>${score>=90?'You reached the 90-point target! ':'Open a question to compare your answer with the sample solution. '}This practice score is not an official grade.</p>
+   <div class="tools"><a href="#sti" class="btn primary">Learning path</a><a href="#eksamen" class="btn">Choose another exam</a></div></div>
+   <div class="review">${sections.map((g,i)=>{
      const list=exam.filter(t=>chapters[t.ch].group===i);
      const earned=list.reduce((n,t)=>n+(result.details[t.index]?t.points:0),0);
-     return `<section class="panel"><div class="row"><h2>${g}</h2><b class="mint">${earned.toLocaleString(state.language+'-NO')} / 25</b></div>
+     return `<section class="panel"><div class="row"><h2>${g}</h2><b class="mint">${earned} / 25</b></div>
        ${list.map(t=>{
-         const ans=state.latestAnswers[t.id],right=result.details[t.index];
-         return collapsible(t.title+' · '+(right?t.points.toLocaleString(state.language+'-NO'):0)+' p',
+         const ans=result.answers?.[t.id],right=result.details[t.index];
+         return collapsible(t.title+' · '+(right?t.points:0)+' p',
           `<p>${esc(t.question)}</p>${t.sample?'<pre>'+esc(t.sample)+'</pre>':''}
-          ${box('Ditt svar',ans===undefined?tr('Ikkje svart','Ikke svart'):t.answers?t.answers[ans]:ans)}
-          ${box(tr('Løysingsforslag','Løsningsforslag'),t.tests?t.solution:t.answers[t.correct])}<p>${esc(t.why||t.hint)}</p>
-          <button class="btn" data-act="chapter" data-i="${t.ch}">Øv på ${chapters[t.ch].title.toLowerCase()}</button>`,right?'circle-check':'circle-x');
+          ${box('Your answer',ans===undefined?'Unanswered':t.answers?t.answers[ans]:ans)}
+          ${box('Sample solution',t.tests?t.solution:t.answers[t.correct])}<p>${esc(t.why||t.hint)}</p>
+          <a class="btn" href="#oppgave/c${t.ch}-0">Practise chapter ${t.ch+1}</a>`,right?'circle-check':'circle-x');
        }).join('')}</section>`;
    }).join('')}</div></div>`;
 }
-function examActions(action){
-  if(action==='begin'){
+function examActions(action,n){
+  if(action==='paper'&&!state.attempt){
+    const duration=$('[name=duration]:checked').value;
+    paper=n;
+    examPage();
+    $(`[name=duration][value="${duration}"]`).checked=true;
+    $(`[data-act=paper][data-i="${paper}"]`).focus({preventScroll:true});
+    return;
+  }
+  if(action==='begin'&&!state.attempt){
     const minutes=Number($('[name=duration]:checked').value);
-    state.attempt={answers:{},grades:{},deadline:minutes?Date.now()+minutes*60000:null};
+    state.attempt={paper,answers:{},grades:{},deadline:minutes?Date.now()+minutes*60000:null};
     save();go('#eksamen/e0');
   }else if(action==='finish'){
     const left=tally(exam,t=>!answered(t));
-    modal(tr('Levere prøva?','Levere prøven?'),`<p>${left?'Du har '+left+tr(' oppgåver utan svar. Dei gir null poeng.',' oppgaver uten svar. De gir null poeng.'):tr('Du har svart på alle oppgåvene.','Du har svart på alle oppgavene.')} ${tr('Vi sjekkar koden og viser løysingsforslaga når du leverer.','Vi sjekker koden og viser løsningsforslagene når du leverer.')}</p><div class="tools"><button class="btn" data-act="close">Gå tilbake</button><button class="btn primary" data-act="submit">${tr('Lever no','Lever nå')}</button></div>`);
+    modal('Submit exam?',`<p>${left?left+' unanswered question'+(left===1?'':'s')+'. Unanswered questions earn zero points.':'You have answered every question.'} Submit to see your score and the sample solutions.</p><div class="tools"><button class="btn" data-act="close">Go back</button><button class="btn primary" data-act="submit">Submit now</button></div>`);
   }else if(action==='submit'||action==='retry')submit();
 }
 render();

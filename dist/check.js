@@ -12,7 +12,8 @@ export async function check(t,src,progress) {
   if(t.ban && word(t.ban)) return {error:'Prøv å løyse denne oppgåva utan '+t.ban+'.'};
   result.results.forEach((r,i)=>{
     const test=t.tests[i];
-    r.pass=r.status===0 && clean(r.out)===clean(test.out) && (test.copy===undefined||test.copy===r.copy);
+    const expected=clean(test.out),actual=clean(r.out);
+    r.pass=r.status===0 && (actual===expected || actual===t.previousOutput?.[expected]) && (test.copy===undefined||test.copy===r.copy);
   });
   result.pass=result.results.every(r=>r.pass);
   return result;

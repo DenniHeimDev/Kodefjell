@@ -20,6 +20,7 @@ const record = (o, key, value) => o && typeof o === 'object' && !Array.isArray(o
 const array = (a, valid) => Array.isArray(a) && a.every(valid);
 const lesson = k => /^c(?:[0-9]|1[01])-[0-3]$/.test(k);
 const question = k => /^e(?:[0-9]|1[0-3])$/.test(k);
+const validPaper = n => n===undefined || [0,1,2].includes(n);
 const answers = o => record(o,question,x=>text(x)||[0,1,2,3].includes(x));
 
 export async function readProgress(file) {
@@ -32,12 +33,12 @@ export async function readProgress(file) {
     !goal(s.goal) || !flag(s.sound) || !record(s.done,lesson,date) ||
     !record(s.seen,lesson,flag) || !record(s.draft,k=>lesson(k)||k==='lab',text) ||
     !record(s.dates,date,n=>Number.isInteger(n)&&n>=0&&n<=48) || !array(s.rewards,date) ||
-    !array(s.results,r=>r && date(r.date) && Number.isFinite(r.score) &&
+    !array(s.results,r=>r && validPaper(r.paper) && (r.answers===undefined || answers(r.answers)) && date(r.date) && Number.isFinite(r.score) &&
       array(r.details,flag) && r.details.length===14) ||
-    (s.results.length && !answers(s.latestAnswers)) ||
+    (s.latestAnswers!==undefined && !answers(s.latestAnswers)) ||
     (s.nextGoal && !(date(s.nextGoal.date)&&goal(s.nextGoal.n))) ||
     (s.labInput!==undefined && !text(s.labInput)) ||
-    (s.attempt && !(answers(s.attempt.answers) && record(s.attempt.grades,question,flag) &&
+    (s.attempt && !(validPaper(s.attempt.paper) && answers(s.attempt.answers) && record(s.attempt.grades,question,flag) &&
       (s.attempt.deadline===null || Number.isSafeInteger(s.attempt.deadline)))))
     throw Error('Ugyldig framgangsfil');
   return s;
