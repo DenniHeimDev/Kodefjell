@@ -1,7 +1,7 @@
 {
   "name": "kodefjell",
   "productName": "Kodefjell",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Lær C-programmering med oppgåver, kodelab og prøveeksamen.",
   "author": "DenniHeimDev",
   "private": true,
