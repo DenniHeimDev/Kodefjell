@@ -1,0 +1,10 @@
+.openai/
+node_modules/
+release/
+*.log
+__pycache__/
+*.exe
+*.blockmap
+.env*
+*.pfx
+*.pem
